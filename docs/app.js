@@ -1,192 +1,259 @@
 const state = {
-  child: { name: '安安', age: 6, blood: 'A型' },
-  service: null,
-  serviceStatus: 2,
-  rating: 0,
   points: 2450,
-  selectedChild: '安安'
+  rating: 0,
+  serviceStatus: 2,
+  selectedChild: '安安',
+  activeRecordTab: '进行中'
 };
 
 const services = {
-  consult: { name: '24小时儿科咨询', short: '在线图文或电话咨询', icon: 'stethoscope', quota: '本月剩余 2 次', time: '预计3分钟内响应' },
-  escort: { name: '儿童急诊陪诊', short: '专业人员协助就医', icon: 'hand-heart', quota: '年度剩余 1 次', time: '预计15分钟内响应' },
-  transfer: { name: '危重症转运协调', short: '专科资源调度中心', icon: 'ambulance', quota: '年度剩余 1 次', time: '预计10分钟内响应' },
-  register: { name: '急诊挂号协助', short: '缩短排队与办理时间', icon: 'clipboard-pen-line', quota: '年度剩余 1 次', time: '预计10分钟内响应' }
+  consult: { name: '在线儿科咨询', icon: 'stethoscope', quota: '本月剩余 2 次', response: '预计 3 分钟内响应', intro: '图文或电话咨询，由对应院区医护人员提供初步判断和就医建议。' },
+  escort: { name: '儿童急诊陪诊', icon: 'heart-handshake', quota: '年度剩余 1 次', response: '预计 15 分钟内响应', intro: '协助院内就医流程衔接，服务时长约 2-4 小时。' },
+  transfer: { name: '危重症转运协调', icon: 'ambulance', quota: '年度剩余 1 次', response: '预计 10 分钟内响应', intro: '提供转运评估、专科通道对接和转诊协调。' },
+  register: { name: '急诊挂号协助', icon: 'calendar-check-2', quota: '年度剩余 1 次', response: '预计 10 分钟内响应', intro: '协助对接目标院区，减少急诊就医中的办理环节。' }
 };
 
-const icon = (name, size = '') => `<i data-lucide="${name}"${size ? ` width="${size}" height="${size}"` : ''}></i>`;
-const esc = (value) => String(value).replace(/[&<>"']/g, (m) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+const icon = (name, size = 20) => `<i data-lucide="${name}" width="${size}" height="${size}"></i>`;
+const money = (value) => `¥${value}`;
 
 function nav(active) {
-  const items = [
-    ['home', '首页', 'house'], ['records', '记录', 'clipboard-list'], ['benefits', '权益', 'shield-check'], ['profile', '我的', 'user-round']
-  ];
-  return `<nav class="bottom-nav">${items.map(([id, label, ico]) => `<button class="nav-item ${active === id ? 'active' : ''}" data-route="${id}"><span>${icon(ico)}</span><span>${label}</span></button>`).join('')}</nav>`;
+  const items = [['home', '首页', 'house'], ['records', '记录', 'clipboard-list'], ['benefits', '权益', 'shield-check'], ['profile', '我的', 'user-round']];
+  return `<nav class="bottom-nav" aria-label="主导航">${items.map(([route, label, glyph]) => `<button class="nav-item ${active === route ? 'active' : ''}" type="button" data-route="${route}">${icon(glyph, 20)}<span>${label}</span></button>`).join('')}</nav>`;
 }
 
-function topbar({ title = '', back = false, notification = false } = {}) {
-  if (back) return `<header class="topbar"><div class="back-title"><button class="icon-btn" data-back>${icon('arrow-left')}</button><span>${title}</span></div>${notification ? `<button class="icon-btn" data-route="messages">${icon('bell')}</button>` : '<span></span>'}</header>`;
-  return `<header class="topbar"><div class="user-chip"><div class="avatar">安</div><div><div class="strong">安安 · 6岁</div><div class="tiny muted">儿童档案 · 默认就诊人</div></div></div><button class="icon-btn" data-route="messages">${icon('bell')}</button></header>`;
+function topbar({ title = '', back = false, alert = false } = {}) {
+  if (back) return `<header class="topbar"><div class="topbar-title"><button class="icon-button" type="button" data-back aria-label="返回">${icon('arrow-left')}</button><strong>${title}</strong></div>${alert ? `<button class="icon-button" type="button" data-route="messages" aria-label="查看通知">${icon('bell')}</button>` : '<span class="topbar-spacer"></span>'}</header>`;
+  return `<header class="topbar"><button class="brand-button" type="button" data-action="switchChild"><span class="brand-mark">${icon('shield-plus', 19)}</span><span><strong>童安童行</strong><small>${state.selectedChild} · 6岁</small></span>${icon('chevron-down', 15)}</button><button class="icon-button notification" type="button" data-route="messages" aria-label="查看通知">${icon('bell')}</button></header>`;
 }
 
-function shell(content, active = '', options = {}) {
-  return `<div class="phone"><div class="screen">${options.header === false ? '' : topbar(options)}<main class="content">${content}</main></div>${options.noNav ? '' : nav(active)}${options.sticky ? `<div class="sticky-action">${options.sticky}</div>` : ''}</div>`;
+function shell(content, { active = '', title = '', back = false, alert = false, navVisible = true, sticky = '' } = {}) {
+  return `<div class="phone"><div class="screen">${topbar({ title, back, alert })}<main id="main-content" class="content">${content}</main></div>${navVisible ? nav(active) : ''}${sticky ? `<div class="sticky-action">${sticky}</div>` : ''}</div>`;
+}
+
+function notice(text, type = 'info') {
+  const glyph = type === 'danger' ? 'siren' : type === 'success' ? 'badge-check' : 'circle-alert';
+  return `<aside class="notice notice-${type}">${icon(glyph, 18)}<p>${text}</p></aside>`;
+}
+
+function sectionHead(title, action = '') {
+  return `<div class="section-head"><h2>${title}</h2>${action ? `<button class="text-button" type="button" ${action}>${action.includes('data-route') ? '查看全部' : '服务说明'}</button>` : ''}</div>`;
+}
+
+function emptyState(title, body, action = '') {
+  return `<section class="empty-state">${icon('inbox', 30)}<h2>${title}</h2><p>${body}</p>${action}</section>`;
 }
 
 function home() {
+  const serviceTiles = Object.entries(services).map(([id, service]) => `<button class="service-tile ${id === 'consult' ? 'featured' : ''}" type="button" data-route="service/${id}"><span class="tile-icon">${icon(service.icon, 18)}</span><span><strong>${service.name.replace('儿童', '')}</strong><small>${service.quota}</small></span>${icon('chevron-right', 15)}</button>`).join('');
   return shell(`
-    <section>
-      <h1 class="page-title">孩子现在不舒服吗？</h1>
-      <p class="page-subtitle">先判断紧急程度，再选择合适的帮助</p>
+    <section class="home-hero" aria-labelledby="home-title">
+      <img src="assets/member-care-hero.png" alt="家长带孩子在医院与医护人员沟通" />
+      <div class="home-hero-copy"><p>儿童急症就医保障</p><h1 id="home-title">孩子突然不舒服？</h1><span>先判断紧急程度，再选择合适帮助</span></div>
     </section>
-    <section class="section stack">
-      <button class="btn emergency btn-block" data-action="call120">${icon('siren')} 紧急情况，立即拨打120</button>
-      <button class="btn btn-outline btn-block" data-route="service/consult">${icon('stethoscope')} 咨询儿科医护</button>
-      <div class="notice">如出现意识不清、呼吸困难、持续抽搐等危急情况，请立即拨打120。线上咨询、陪诊与转运协调服务不能替代120急救。</div>
-    </section>
-    <section class="section">
-      <div class="section-head"><h2 class="section-title">当前服务</h2><span class="status-pill">进行中</span></div>
-      <div class="card card-pad active-card">
-        <div class="row"><div><div class="blue strong small">急诊陪诊</div><div class="strong" style="font-size:17px;margin-top:5px">刘医生 已接诊</div></div><span class="tiny muted">服务单 240716</span></div>
-        <div class="row small muted" style="margin-top:12px"><span>${icon('map-pin', 15)} 上海市儿童医学中心</span><span>${icon('clock-3', 15)} 14:20</span></div>
-        <div class="service-progress"><span class="active"></span><span class="active"></span><span class="active"></span><span></span><span></span><span></span></div>
-        <button class="btn btn-soft btn-block" style="margin-top:14px" data-route="progress">查看实时进度</button>
-      </div>
-    </section>
-    <section class="section">
-      <div class="section-head"><h2 class="section-title">需要哪种帮助？</h2><button class="section-link" data-route="help">查看说明</button></div>
-      <div class="grid-2">${Object.entries(services).map(([id, s]) => `<button class="card service-card" data-route="service/${id}"><span class="service-icon">${icon(s.icon)}</span><span><h3>${s.name}</h3><p>${s.short}</p></span></button>`).join('')}</div>
-    </section>
-    <section class="section"><div class="section-head"><h2 class="section-title">会员权益摘要</h2><button class="section-link" data-route="benefits">查看全部</button></div>
-      <div class="card card-pad member-card"><div class="row"><div><div class="muted small">童安童行 · 年度会员</div><div class="member-price" style="margin-top:4px">权益生效中</div></div><span class="status-pill" style="background:rgba(255,255,255,.18);color:#fff">黄金会员</span></div><div class="row" style="margin-top:22px"><div><div class="muted tiny">陪诊剩余</div><strong style="font-size:24px">01 <span class="small">次</span></strong></div><div><div class="muted tiny">有效期至</div><strong>2026.12.31</strong></div></div></div>
-    </section>`, 'home');
+    <section class="emergency-strip"><div><span class="alert-icon">${icon('siren', 18)}</span><span><strong>危急情况请立即拨打 120</strong><small>线上服务不能替代现场急救</small></span></div><button type="button" data-action="call120">拨打</button></section>
+    <section class="page-section member-summary"><div class="section-head compact"><div><p>童安童行年度会员</p><h2>权益生效中</h2></div><span class="validity">有效期至 2026.12.31</span></div><div class="quick-metrics"><div><span>在线咨询</span><strong>2 <small>次 / 本月</small></strong></div><div><span>急诊陪诊</span><strong>1 <small>次 / 年度</small></strong></div><button type="button" data-route="benefits" aria-label="查看会员权益">${icon('arrow-up-right', 18)}<small>权益</small></button></div></section>
+    <section class="page-section"><div class="section-head"><h2>现在需要什么帮助？</h2><button class="text-button" type="button" data-route="help">服务说明</button></div><div class="service-grid">${serviceTiles}</div></section>
+    <section class="page-section"><button class="live-service" type="button" data-route="progress"><span class="live-icon">${icon('navigation', 18)}</span><span><small>进行中的服务</small><strong>急诊陪诊已接单</strong><em>刘医生正在前往目标院区</em></span>${icon('chevron-right', 18)}</button></section>
+    <section class="care-note">${icon('badge-check', 18)}<p>服务由广妇儿儿科救援网络及合作医护团队提供。转运及诊疗费用按医院标准另行结算。</p></section>
+  `, { active: 'home' });
 }
 
-function formPage(type) {
-  const s = services[type] || services.escort;
-  const isConsult = type === 'consult';
-  const isTransfer = type === 'transfer';
-  const isRegister = type === 'register';
-  const symptom = isTransfer ? '请描述病情、当前所在医院及需要协调的转诊信息' : isRegister ? '请描述需要协助挂号的科室与症状' : '请描述孩子的症状，如发烧时长、最高温度等';
-  return shell(`<div class="stack">
-    <div><h1 class="page-title" style="font-size:22px">${s.name}申请</h1><p class="page-subtitle">${s.time} · ${s.quota}</p></div>
-    <section class="section" style="margin-top:8px"><div class="section-head"><h2 class="section-title">选择患儿</h2><button class="section-link" data-route="children">管理档案</button></div><div class="child-select"><button class="child-chip selected"><div class="avatar child" style="margin:auto">安</div><div class="small strong" style="margin-top:6px">安安（6岁）</div></button><button class="child-chip" data-route="child-edit"><div class="avatar child" style="margin:auto;background:#eef1f5;color:#8894a6">+</div><div class="small">添加儿童</div></button></div></section>
-    <div class="field"><label>症状描述</label><textarea placeholder="${symptom}"></textarea></div>
-    ${!isRegister ? `<div class="field"><label>紧急程度</label><div class="choice-grid"><button class="choice selected" data-choice="普通">${icon('clock-3',16)} 普通</button><button class="choice" data-choice="紧急">${icon('circle-alert',16)} 紧急</button></div></div>` : ''}
-    ${isTransfer ? `<div class="field"><label>当前所在位置</label><input placeholder="请输入当前医院或详细地址" value="上海市儿童医学中心" /></div>` : ''}
-    <div class="field"><label>目标医院 / 院区</label><button class="hospital selected" data-choice="上海儿童医学中心"><div class="row"><span class="strong">上海儿童医学中心</span><span class="status-pill" style="font-size:11px">推荐</span></div><div class="small muted" style="margin-top:6px">浦东新区 · 距离2.4km</div><div class="hospital-status">● 当前可服务 · 预计等待 15-20 分钟</div></button><button class="hospital" style="margin-top:10px" data-choice="复旦大学附属儿科医院"><div class="row"><span class="strong">复旦大学附属儿科医院</span></div><div class="small muted" style="margin-top:6px">闵行区 · 距离8.1km</div><div class="small amber" style="margin-top:7px">● 运力紧张 · 预计等待45分钟+</div></button></div>
-    ${isConsult ? `<div class="field"><label>咨询方式</label><div class="choice-grid"><button class="choice selected" data-choice="图文咨询">${icon('message-circle',16)} 图文咨询</button><button class="choice" data-choice="电话咨询">${icon('phone',16)} 电话咨询</button></div></div>` : ''}
-    <div class="field"><label>资料上传 <span class="muted tiny">（选填）</span></label><button class="upload" data-action="upload">${icon('camera')} <span>上传图片或检查资料</span></button></div>
-    <div class="field"><label>联系人信息</label><input placeholder="联系人姓名" value="沐沐爸爸" /><input placeholder="联系电话" value="138 **** 9920" /></div>
-    <div class="field"><label>备注信息 <span class="muted tiny">（选填）</span></label><textarea style="min-height:72px" placeholder="如有其他特殊要求请备注"></textarea></div>
-    ${isTransfer ? `<div class="notice">本服务提供转运评估、专科通道对接和转诊协调，不替代120现场急救。车辆、诊疗等费用由相关机构按实际标准收取。</div>` : ''}
-  </div>`, '', { back:true, title:s.name + '申请', noNav:true, sticky:`<div class="row"><div><div class="tiny muted">本次权益</div><div class="strong blue">${s.quota.includes('剩余') ? '使用1次免费权益' : '按次服务，明码标价'}</div></div><button class="btn btn-primary" style="min-width:148px" data-route="confirm/${type}">下一步，确认服务</button></div>` });
+function serviceForm(type) {
+  const service = services[type] || services.consult;
+  const needsLocation = type === 'transfer';
+  const consultMode = type === 'consult';
+  return shell(`
+    <section class="page-intro"><span class="page-kicker">${icon(service.icon, 17)} ${service.name}</span><h1>发起服务申请</h1><p>${service.intro}</p></section>
+    <form class="app-form service-form" data-service-form>
+      <section class="form-section"><h2>服务对象</h2><button class="child-selection selected" type="button" data-action="switchChild"><span class="avatar-square">安</span><span><strong>安安</strong><small>6岁，A型血</small></span>${icon('chevron-right', 18)}</button></section>
+      <section class="form-section"><h2>目标院区</h2><div class="choice-stack"><button class="hospital-choice selected" type="button" data-choice="hospital"><span><strong>广州市妇女儿童医疗中心</strong><small>珠江新城院区，当前可提供服务</small></span>${icon('check', 18)}</button><button class="hospital-choice" type="button" data-choice="hospital"><span><strong>儿童医院院区</strong><small>可选择对应院区进行服务对接</small></span>${icon('chevron-right', 18)}</button></div></section>
+      <section class="form-section"><h2>病情信息</h2><label>症状描述<textarea name="symptom" required placeholder="请简要描述孩子的症状、持续时间和当前情况"></textarea><small class="field-error"></small></label>${needsLocation ? `<label>当前位置<input name="location" required placeholder="请输入医院名称或详细地址" /><small class="field-error"></small></label>` : ''}${consultMode ? `<fieldset><legend>咨询方式</legend><div class="segmented"><button class="selected" type="button" data-choice="mode">图文咨询</button><button type="button" data-choice="mode">电话咨询</button></div></fieldset>` : ''}</section>
+      <section class="form-section"><h2>联系信息</h2><label>联系人<input name="contact" required value="安安妈妈" /><small class="field-error"></small></label><label>联系电话<input name="phone" required inputmode="tel" value="138 0000 9920" /><small class="field-error"></small></label></section>
+      <button class="upload-row" type="button" data-action="upload">${icon('camera', 19)}<span><strong>上传检查资料</strong><small>选填，支持图片或检查单</small></span>${icon('chevron-right', 18)}</button>
+      ${type === 'transfer' ? notice('转运车辆、救治诊疗等费用由相关医院按实际标准收取。', 'info') : ''}
+    </form>
+  `, { title: service.name, back: true, navVisible: false, sticky: `<div><small>${service.quota} · ${service.response}</small><button class="primary-button" type="button" data-action="submitService" data-service="${type}">提交申请</button></div>` });
 }
 
 function confirmPage(type) {
-  const s = services[type] || services.escort;
-  const third = type === 'transfer' ? '转运车辆、救治诊疗等费用按医院标准另行结算' : '挂号费、检查费、药费等由医院按实际情况收取';
-  return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">确认服务</h1><p class="page-subtitle">请核对信息，确认后我们会开始匹配服务人员</p></div><div class="card card-pad"><div class="row"><span class="muted">服务类型</span><strong>${s.name}</strong></div><div class="divider"></div><div class="row"><span class="muted">服务对象</span><span>安安 · 6岁</span></div><div class="row" style="margin-top:12px"><span class="muted">目标院区</span><span>上海儿童医学中心</span></div><div class="row" style="margin-top:12px"><span class="muted">预计响应</span><span class="green">${s.time.replace('预计','')}</span></div></div><div class="card card-pad"><div class="section-head" style="margin:0"><h2 class="section-title" style="font-size:16px">权益与费用</h2><span class="status-pill">费用透明</span></div><div class="benefit-row"><span>当前剩余权益</span><strong class="blue">${s.quota}</strong></div><div class="benefit-row"><span>本次扣减</span><span>1次免费权益</span></div><div class="benefit-row"><span>平台服务费</span><strong>¥0.00</strong></div><div class="benefit-row"><span>第三方费用</span><span class="small muted">按实际发生收取</span></div><div class="divider"></div><div class="row"><strong>预计支付</strong><strong class="blue" style="font-size:22px">¥0.00</strong></div></div><div class="notice">${third}。本服务不承诺插队或优先救治，紧急情况请直接拨打120。</div><label class="small muted"><input type="checkbox" checked /> 我已阅读并同意服务协议与费用说明</label></div>`, '', { back:true, title:'订单确认', noNav:true, sticky:'<button class="btn btn-primary btn-block" data-route="progress">确认并发起服务</button>' });
+  const service = services[type] || services.consult;
+  return shell(`
+    <section class="page-intro"><span class="page-kicker">服务确认</span><h1>核对申请信息</h1><p>提交后，系统会匹配所选院区的在岗服务人员。</p></section>
+    <section class="summary-block"><div><span>服务类型</span><strong>${service.name}</strong></div><div><span>服务对象</span><strong>安安（6岁）</strong></div><div><span>目标院区</span><strong>珠江新城院区</strong></div><div><span>预计响应</span><strong class="brand-text">${service.response.replace('预计', '')}</strong></div></section>
+    <section class="charge-block"><div class="section-head compact"><h2>权益与费用</h2><span class="plain-tag">费用透明</span></div><div><span>本次权益</span><strong>${service.quota}</strong></div><div><span>平台服务费</span><strong>${money('0')}</strong></div><div><span>第三方费用</span><small>按实际发生收取</small></div></section>
+    ${notice('本服务不承诺插队或优先救治。如出现危急情况，请立即拨打 120。', 'danger')}
+    <label class="consent"><input type="checkbox" checked />我已阅读服务协议与费用说明</label>
+  `, { title: '确认服务', back: true, navVisible: false, sticky: `<button class="primary-button full" type="button" data-route="progress">确认并发起服务</button>` });
 }
 
 function progressPage() {
-  const steps = [['待匹配','系统正在为你匹配对应院区的在岗人员'],['已接单','刘医生已接诊你的服务申请'],['前往中','服务人员正在前往院区'],['已到院','服务人员已到达目标院区'],['服务中','正在协助完成就医流程'],['待确认','请确认本次服务已完成'],['已完成','服务记录已归档']];
-  const active = state.serviceStatus;
-  return shell(`<div class="stack"><div class="row"><div><h1 class="page-title" style="font-size:22px;margin-bottom:3px">服务进度</h1><p class="page-subtitle">急诊陪诊 · 服务单 240716</p></div><span class="status-pill">${steps[active][0]}</span></div><div class="card card-pad"><div class="row"><div class="row-start"><div class="avatar child">刘</div><div><strong>刘医生</strong><div class="small muted">上海儿童医学中心 · 服务人员</div></div></div><button class="icon-btn" data-action="contact">${icon('phone-call')}</button></div><div class="row small muted" style="margin-top:16px"><span>${icon('map-pin',15)} 目标院区：上海儿童医学中心</span><span>${icon('clock-3',15)} 14:20</span></div></div><div class="card card-pad"><div class="section-head"><h2 class="section-title" style="font-size:16px">服务时间线</h2><span class="small muted">实时更新</span></div><div class="timeline">${steps.map((step, i) => `<div class="timeline-item ${i < active ? 'done' : ''} ${i === active ? 'active' : ''}"><div class="timeline-dot">${i < active ? icon('check',15) : i === active ? icon('circle',12) : (i+1)}</div><div><h4>${step[0]} ${i === active ? '<span class="blue tiny"> · 当前</span>' : ''}</h4><p>${i <= active ? step[1] : '等待上一节点完成'}</p>${i === active ? '<p class="blue" style="margin-top:5px">刚刚更新</p>' : ''}</div></div>`).join('')}</div></div><div class="notice">如情况出现意识不清、呼吸困难、持续抽搐等变化，请立即拨打120。</div></div>`, '', { back:true, title:'服务进度', noNav:true, sticky:`<div class="row"><button class="btn btn-outline" data-action="contact">${icon('phone')} 联系服务人员</button><button class="btn btn-soft" data-action="complete">确认服务完成</button></div>` });
+  const steps = [['已提交', '系统已向对应院区发出服务请求'], ['已接单', '刘医生已确认服务申请'], ['前往院区', '服务人员正在前往目标院区'], ['到院对接', '等待与家长完成院内对接'], ['服务完成', '服务凭证归档后可提交评价']];
+  return shell(`
+    <section class="progress-hero"><div><span>急诊陪诊</span><h1>刘医生已接单</h1><p>珠江新城院区</p></div><button class="phone-call" type="button" data-action="contact" aria-label="联系服务人员">${icon('phone-call', 19)}</button></section>
+    <section class="staff-line"><span class="avatar-square staff-avatar">刘</span><span><strong>刘医生</strong><small>服务人员，今日 14:20 接单</small></span><span class="staff-state">服务中</span></section>
+    <section class="timeline-section"><h2>服务进度</h2><ol class="timeline">${steps.map(([title, detail], index) => `<li class="${index < state.serviceStatus ? 'done' : ''} ${index === state.serviceStatus ? 'current' : ''}"><span>${index < state.serviceStatus ? icon('check', 13) : index + 1}</span><div><strong>${title}</strong><p>${index <= state.serviceStatus ? detail : '等待上一步完成'}</p></div></li>`).join('')}</ol></section>
+    ${notice('服务过程中如出现意识不清、呼吸困难或持续抽搐，请直接拨打 120。', 'danger')}
+  `, { title: '服务进度', back: true, navVisible: false, sticky: `<div class="button-pair"><button class="secondary-button" type="button" data-action="contact">联系人员</button><button class="primary-button" type="button" data-action="complete">确认完成</button></div>` });
 }
 
 function records() {
-  return shell(`<div><h1 class="page-title" style="font-size:22px">服务记录</h1><div class="tabs"><button class="tab active">进行中</button><button class="tab">待评价</button><button class="tab">已完成</button><button class="tab">已取消</button></div><div class="section stack"><button class="card card-pad active-card" style="text-align:left" data-route="progress"><div class="row"><div><div class="blue strong small">急诊陪诊</div><div class="strong" style="margin-top:5px">刘医生 已接诊</div></div><span class="status-pill">服务中</span></div><div class="row small muted" style="margin-top:12px"><span>安安 · 6岁</span><span>上海儿童医学中心</span></div><div class="service-progress"><span class="active"></span><span class="active"></span><span class="active"></span><span></span><span></span></div></button><button class="card card-pad" style="text-align:left" data-route="record-detail"><div class="row"><div><div class="strong">24小时儿科咨询</div><div class="small muted" style="margin-top:5px">安安 · 图文咨询</div></div><span class="status-pill warn">待评价</span></div><div class="row small muted" style="margin-top:12px"><span>上海儿童医学中心</span><span>2026年7月15日</span></div><button class="btn btn-soft" style="width:100%;margin-top:12px" data-route="evaluation">去评价</button></button></div></div>`, 'records');
+  const active = state.activeRecordTab;
+  const list = active === '进行中' ? `<button class="record-card" type="button" data-route="progress"><div><span class="record-type">急诊陪诊</span><h2>刘医生已接单</h2><p>珠江新城院区</p></div><span class="record-state">服务中</span>${icon('chevron-right', 18)}</button>` : active === '待评价' ? `<button class="record-card" type="button" data-route="record-detail"><div><span class="record-type">在线儿科咨询</span><h2>请评价本次服务</h2><p>2026年7月15日</p></div><span class="record-state neutral">待评价</span>${icon('chevron-right', 18)}</button>` : emptyState('暂无服务记录', '新的服务订单会在这里展示。', `<button class="secondary-button" type="button" data-route="home">返回首页</button>`);
+  return shell(`<section class="page-intro compact-intro"><h1>服务记录</h1><p>查看服务状态和历史记录</p></section><div class="tab-switcher" data-tabs>${['进行中', '待评价', '已完成'].map(label => `<button class="${active === label ? 'selected' : ''}" type="button" data-record-tab="${label}">${label}</button>`).join('')}</div><section class="record-list">${list}</section>`, { active: 'records' });
 }
 
-function recordDetail() { return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">服务详情</h1><p class="page-subtitle">24小时儿科咨询 · 服务单 240705</p></div><div class="card card-pad"><div class="row"><span class="status-pill warn">待评价</span><span class="small muted">2026年7月15日 18:42</span></div><div class="divider"></div><div class="benefit-row"><span>服务对象</span><span>安安 · 6岁</span></div><div class="benefit-row"><span>服务院区</span><span>上海儿童医学中心</span></div><div class="benefit-row"><span>服务人员</span><span>王护士</span></div><div class="benefit-row"><span>权益扣减</span><span class="blue">本月咨询 1次</span></div></div><div class="card card-pad"><h2 class="section-title" style="font-size:16px">服务凭证</h2><div class="row small muted" style="margin-top:12px"><span>服务开始</span><span>18:45</span></div><div class="row small muted" style="margin-top:9px"><span>服务结束</span><span>19:16</span></div><div class="row small muted" style="margin-top:9px"><span>服务记录</span><span>已归档</span></div></div></div>`, '', {back:true,title:'服务详情',noNav:true,sticky:'<button class="btn btn-primary btn-block" data-route="evaluation">去评价本次服务</button>'}); }
+function recordDetail() {
+  return shell(`<section class="page-intro compact-intro"><span class="page-kicker">在线儿科咨询</span><h1>服务详情</h1><p>2026年7月15日 18:42</p></section><section class="summary-block"><div><span>服务对象</span><strong>安安（6岁）</strong></div><div><span>服务院区</span><strong>珠江新城院区</strong></div><div><span>服务人员</span><strong>王护士</strong></div><div><span>权益扣减</span><strong class="brand-text">本月咨询 1次</strong></div></section><section class="detail-note"><h2>服务凭证</h2><p>服务开始 18:45</p><p>服务结束 19:16</p><p>服务记录已归档</p></section>`, { title: '服务详情', back: true, navVisible: false, sticky: `<button class="primary-button full" type="button" data-route="evaluation">评价本次服务</button>` });
+}
 
-function evaluation() { return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">评价本次服务</h1><p class="page-subtitle">你的反馈会帮助我们持续改进服务</p></div><div class="card card-pad"><div class="row-start"><div class="avatar child">王</div><div><strong>王护士</strong><div class="small muted">24小时儿科咨询 · 2026年7月15日</div></div></div><div class="divider"></div><div class="field"><label>响应及时性</label><div class="star-row" data-stars="speed">${[1,2,3,4,5].map(i=>`<button data-star="${i}">${icon('star',27)}</button>`).join('')}</div></div><div class="field"><label>服务专业度</label><div class="star-row" data-stars="pro">${[1,2,3,4,5].map(i=>`<button data-star="${i}">${icon('star',27)}</button>`).join('')}</div></div><div class="field"><label>沟通体验</label><div class="star-row" data-stars="com">${[1,2,3,4,5].map(i=>`<button data-star="${i}">${icon('star',27)}</button>`).join('')}</div></div><div class="field"><label>补充评价 <span class="muted tiny">（选填）</span></label><textarea placeholder="说说这次服务中让你印象深刻的地方"></textarea></div><button class="upload" data-action="upload">${icon('image-plus')} 上传图片</button></div></div>`, '', {back:true,title:'服务评价',noNav:true,sticky:'<button class="btn btn-primary btn-block" data-action="submitRating">提交评价</button>'}); }
+function evaluation() {
+  const stars = (key, label) => `<fieldset class="rating-field"><legend>${label}</legend><div class="star-row" data-stars="${key}">${[1, 2, 3, 4, 5].map(value => `<button type="button" data-star="${value}" aria-label="${value} 星">${icon('star', 25)}</button>`).join('')}</div></fieldset>`;
+  return shell(`<section class="page-intro compact-intro"><span class="page-kicker">在线儿科咨询</span><h1>评价本次服务</h1><p>你的反馈会用于服务质量考核。</p></section><section class="staff-line"><span class="avatar-square staff-avatar">王</span><span><strong>王护士</strong><small>2026年7月15日</small></span></section><form class="app-form evaluation-form">${stars('speed', '响应及时性')}${stars('professional', '服务专业度')}${stars('communication', '沟通体验')}<label>补充评价<textarea placeholder="请描述你的服务体验"></textarea></label><button class="upload-row" type="button" data-action="upload">${icon('image-plus', 19)}<span><strong>上传图片</strong><small>选填，最多上传 9 张</small></span>${icon('chevron-right', 18)}</button></form>`, { title: '服务评价', back: true, navVisible: false, sticky: `<button class="primary-button full" type="button" data-action="submitRating">提交评价</button>` });
+}
 
-function benefits() { return shell(`<div class="stack"><div class="row"><div><h1 class="page-title" style="font-size:22px">会员权益</h1><p class="page-subtitle">365天儿童急症就医支持</p></div><button class="section-link" data-route="purchase">续费</button></div><div class="card card-pad member-card"><div class="row"><div><div class="muted small">童安童行 · 年度会员</div><div class="member-price">生效中</div></div><span class="status-pill" style="background:rgba(255,255,255,.18);color:#fff">黄 金会员</span></div><div class="row" style="margin-top:18px"><span class="muted small">有效期至 2026.12.31</span><span class="muted small">剩余 167 天</span></div></div><div class="card card-pad"><div class="section-head"><h2 class="section-title" style="font-size:16px">权益使用情况</h2><button class="section-link" data-route="benefit-detail">使用规则</button></div><div class="benefit-row"><div><strong>急诊挂号协助</strong><div class="tiny muted">年度标准权益</div></div><div class="quota">01 <span class="small">次</span></div></div><div class="benefit-row"><div><strong>儿童急诊陪诊</strong><div class="tiny muted">单次约2-4小时</div></div><div class="quota">01 <span class="small">次</span></div></div><div class="benefit-row"><div><strong>转运协调</strong><div class="tiny muted">提供专科资源对接</div></div><div class="quota">01 <span class="small">次</span></div></div><div class="benefit-row"><div><strong>24小时儿科咨询</strong><div class="tiny muted">每月免费2次</div></div><div class="quota">02 <span class="small">次</span></div></div></div><button class="card list-row" data-route="points"><span class="row-icon">${icon('coins')}</span><span><strong>零使用积分兜底</strong><small class="muted" style="display:block;margin-top:3px">全年无核销，到期自动获得360积分</small></span><span class="chev">${icon('chevron-right')}</span></button></div>`, 'benefits'); }
+function benefits() {
+  const items = [['急诊挂号协助', '年度标准权益', '1次 / 年'], ['儿童急诊陪诊', '单次约 2-4 小时', '1次 / 年'], ['危重症转运协调', '专科资源对接', '1次 / 年'], ['24小时儿科咨询', '图文或电话咨询', '2次 / 月']];
+  return shell(`<section class="benefit-cover"><div><p>童安童行年度会员</p><h1>权益生效中</h1><span>有效期至 2026.12.31</span></div><button type="button" data-route="purchase">续费</button></section><section class="page-section"><div class="section-head"><h2>可用权益</h2><button class="text-button" type="button" data-route="benefit-detail">使用规则</button></div><div class="benefit-list">${items.map(([name, note, quota]) => `<button type="button" data-route="benefit-detail"><span><strong>${name}</strong><small>${note}</small></span><em>${quota}</em>${icon('chevron-right', 17)}</button>`).join('')}</div></section><section class="page-section"><button class="point-guard" type="button" data-route="points">${icon('coins', 20)}<span><strong>零使用积分保障</strong><small>全年无核销，到期自动转换 360 积分</small></span>${icon('chevron-right', 18)}</button></section>`, { active: 'benefits' });
+}
 
-function benefitDetail() { return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">权益使用规则</h1><p class="page-subtitle">每项权益独立计算，规则清晰可查</p></div><div class="card card-pad"><div class="benefit-row"><span>急诊挂号协助</span><strong>1次/年</strong></div><div class="benefit-row"><span>儿童急诊陪诊</span><strong>1次/年</strong></div><div class="benefit-row"><span>危重症转运协调</span><strong>1次/年</strong></div><div class="benefit-row"><span>24小时儿科咨询</span><strong>2次/月</strong></div></div><div class="card card-pad"><h2 class="section-title" style="font-size:16px">重要说明</h2><ul class="small muted" style="padding-left:20px;line-height:1.9"><li>所有服务必须由家长自主发起。</li><li>超出免费次数后，可按页面展示价格购买单次服务。</li><li>挂号费、检查费、药费等第三方费用不包含在会员权益内。</li><li>本服务不替代120急救，不承诺插队或优先救治。</li></ul></div></div>`, '', {back:true,title:'权益规则',noNav:true}); }
+function benefitDetail() {
+  const data = [['急诊挂号协助', '1次 / 年'], ['儿童急诊陪诊', '1次 / 年'], ['危重症转运协调', '1次 / 年'], ['24小时儿科咨询', '2次 / 月']];
+  return shell(`<section class="page-intro compact-intro"><h1>权益使用规则</h1><p>每项权益独立计算，服务由家长自主发起。</p></section><section class="rule-grid">${data.map(([name, quota]) => `<div><span>${name}</span><strong>${quota}</strong></div>`).join('')}</section><section class="detail-note"><h2>重要说明</h2><p>超出免费次数后，可按页面价格购买单次服务。</p><p>挂号、检查、药品等第三方费用不包含在会员权益内。</p><p>本服务不替代 120 急救，不承诺插队或优先救治。</p></section>`, { title: '权益规则', back: true, navVisible: false });
+}
 
-function purchase() { return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">开通童安童行</h1><p class="page-subtitle">一张卡，守护孩子全年的急症就医</p></div><div class="card card-pad member-card"><div class="row"><div><div class="muted small">年度会员服务</div><div class="member-price">¥360 <span class="small">/年</span></div></div><span class="small">日均约1元</span></div><div class="divider" style="background:rgba(255,255,255,.22)"></div><div class="small">服务周期365天 · 到期可一键续费</div></div><div class="card card-pad"><h2 class="section-title" style="font-size:16px">包含权益</h2><div class="benefit-row"><span>急诊陪诊</span><span>1次/年</span></div><div class="benefit-row"><span>危重症转运协调</span><span>1次/年</span></div><div class="benefit-row"><span>24小时儿科咨询</span><span>2次/月</span></div><div class="benefit-row"><span>零使用积分兜底</span><span>360积分</span></div></div><div class="notice">会员服务不替代120急救，不承诺插队、优先救治或医疗结果。医院、120车辆、诊疗等费用按实际标准另行结算。</div><label class="small muted"><input type="checkbox" checked /> 我已阅读并同意会员服务协议与费用说明</label></div>`, '', {back:true,title:'开通会员',noNav:true,sticky:'<button class="btn btn-primary btn-block" data-action="buy">确认支付 ¥360</button>'}); }
+function purchase() {
+  return shell(`<section class="purchase-image"><img src="assets/family-care.png" alt="一家人在公园陪伴儿童" /></section><section class="page-intro purchase-intro"><span class="page-kicker">年度会员服务</span><h1>守护孩子全年的急症就医</h1><p>365 天儿童急症支持，到期可一键续费。</p></section><section class="price-panel"><div><span>年度会员</span><strong>¥360</strong><small>日均约 1 元</small></div><span>零使用积分保障</span></section><section class="feature-lines"><p>${icon('check', 16)} 急诊陪诊 1次 / 年</p><p>${icon('check', 16)} 转运协调 1次 / 年</p><p>${icon('check', 16)} 在线儿科咨询 2次 / 月</p><p>${icon('check', 16)} 会员未使用可转换积分</p></section>${notice('会员服务不替代 120 急救。医院、转运和诊疗费用按实际标准另行结算。', 'info')}<label class="consent"><input type="checkbox" checked />我已阅读并同意会员服务协议</label>`, { title: '开通会员', back: true, navVisible: false, sticky: `<button class="primary-button full" type="button" data-action="buy">确认支付 ¥360</button>` });
+}
 
-function profile() { return shell(`<div class="stack"><div class="row"><div class="row-start"><div class="avatar">艾</div><div><h1 class="page-title" style="font-size:22px;margin:0">艾琳·范斯</h1><div class="small muted">监护人编号：TA-88291</div></div></div><button class="btn btn-outline" style="min-height:40px;padding:0 12px" data-route="settings">编辑资料</button></div><button class="card card-pad" style="text-align:left" data-route="children"><div class="row-start"><div class="avatar child">安</div><div><div class="row-start"><strong>安安（6岁）</strong><span class="status-pill" style="font-size:11px">当前就诊人</span></div><div class="small muted" style="margin-top:5px">血型：A型 · 最近就诊：2026年7月15日</div></div><span class="chev" style="margin-left:auto">${icon('chevron-right')}</span></div></button><button class="card card-pad active-card" style="text-align:left" data-route="progress"><div class="row-start"><span class="red">${icon('circle-alert')}</span><div><div class="strong">进行中的服务</div><div class="red strong" style="margin-top:4px">急诊陪诊进行中</div></div><span class="chev" style="margin-left:auto">${icon('chevron-right')}</span></div></button><div class="card list-card">${[['records','clipboard-list','服务记录'],['children','users-round','儿童档案'],['benefits','shield-check','会员权益'],['messages','bell','消息通知'],['help','headphones','客服中心'],['payments','receipt-text','账单与支付']].map(([r,i,l])=>`<button class="list-row" data-route="${r}"><span class="row-icon">${icon(i)}</span><span>${l}${l==='消息通知'?'<em class="status-pill" style="float:right;background:#fff0f0;color:#d64545;font-style:normal">3</em>':''}</span><span class="chev">${icon('chevron-right')}</span></button>`).join('')}</div><div class="small muted" style="margin:8px 4px 0">奖励与系统</div><div class="card list-card">${[['points','coins','积分中心','2,450积分'],['promotion','qr-code','推广中心',''],['settings','settings','设置','']].map(([r,i,l,extra])=>`<button class="list-row" data-route="${r}"><span class="row-icon" style="background:#f0f1f5;color:#6c7482">${icon(i)}</span><span>${l}</span>${extra?`<strong style="margin-left:auto;margin-right:8px">${extra}</strong>`:''}<span class="chev">${icon('chevron-right')}</span></button>`).join('')}</div><button class="btn btn-outline btn-block" style="color:var(--red);border-color:var(--red);margin-top:16px" data-action="logout">${icon('log-out')} 退出登录</button></div>`, 'profile'); }
+function profile() {
+  const rows = [['records', 'clipboard-list', '服务记录'], ['children', 'users-round', '儿童档案'], ['benefits', 'shield-check', '会员权益'], ['messages', 'bell', '消息通知'], ['help', 'headphones', '客服中心'], ['payments', 'receipt-text', '账单与支付'], ['points', 'coins', '积分中心'], ['promotion', 'qr-code', '推广中心'], ['settings', 'settings', '设置']];
+  return shell(`<section class="profile-top"><span class="profile-avatar">安</span><div><p>监护人</p><h1>安安妈妈</h1><span>已绑定 2 名儿童</span></div><button class="icon-button" type="button" data-route="settings" aria-label="设置">${icon('settings', 19)}</button></section><button class="child-profile" type="button" data-route="children"><span class="avatar-square">安</span><span><strong>安安</strong><small>6岁，A型血，当前就诊人</small></span><span class="profile-pill">权益生效中</span>${icon('chevron-right', 18)}</button><section class="menu-list">${rows.map(([route, glyph, label]) => `<button type="button" data-route="${route}"><span class="menu-icon">${icon(glyph, 18)}</span><strong>${label}</strong>${route === 'messages' ? '<em>3</em>' : ''}${icon('chevron-right', 17)}</button>`).join('')}</section><button class="logout-button" type="button" data-action="logout">退出登录</button>`, { active: 'profile' });
+}
 
-function children() { return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">儿童档案</h1><p class="page-subtitle">完善信息有助于医护人员快速了解孩子情况</p></div><button class="card card-pad" style="text-align:left;border:2px solid var(--blue)"><div class="row-start"><div class="avatar child">安</div><div><strong>安安</strong><div class="small muted">6岁 · A型 · 当前就诊人</div><div class="tiny blue" style="margin-top:6px">会员权益绑定中</div></div><span class="chev" style="margin-left:auto">${icon('check-circle')}</span></div></button><button class="card card-pad" style="text-align:left"><div class="row-start"><div class="avatar child" style="background:#f0f2f5;color:#8894a6">沐</div><div><strong>沐沐</strong><div class="small muted">2岁 · 信息待完善</div></div><span class="chev" style="margin-left:auto">${icon('chevron-right')}</span></div></button><button class="btn btn-outline btn-block" data-route="child-edit">${icon('plus')} 添加儿童</button></div>`, '', {back:true,title:'儿童档案',noNav:true}); }
+function children() {
+  return shell(`<section class="page-intro compact-intro"><h1>儿童档案</h1><p>完善信息有助于服务人员快速了解孩子情况。</p></section><section class="child-list"><button class="selected" type="button" data-action="switchChild"><span class="avatar-square">安</span><span><strong>安安</strong><small>6岁，A型血，当前就诊人</small></span>${icon('check-circle', 19)}</button><button type="button" data-action="switchChild"><span class="avatar-square muted-avatar">沐</span><span><strong>沐沐</strong><small>2岁，信息待完善</small></span>${icon('chevron-right', 19)}</button></section><button class="secondary-button full" type="button" data-route="child-edit">${icon('plus', 18)}添加儿童</button>`, { title: '儿童档案', back: true, navVisible: false });
+}
 
-function childEdit() { return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">添加儿童</h1><p class="page-subtitle">仅用于服务匹配和就医协助</p></div><div class="card card-pad stack"><div class="field"><label>姓名</label><input placeholder="请输入儿童姓名" /></div><div class="choice-grid"><div class="field"><label>性别</label><select><option>请选择</option><option>男</option><option>女</option></select></div><div class="field"><label>出生日期</label><input type="date" /></div></div><div class="field"><label>血型 <span class="muted tiny">（选填）</span></label><select><option>请选择</option><option>A型</option><option>B型</option><option>O型</option><option>AB型</option></select></div><div class="field"><label>过敏史 <span class="muted tiny">（选填）</span></label><textarea style="min-height:70px" placeholder="请填写已知药物或食物过敏"></textarea></div><div class="field"><label>既往病史 <span class="muted tiny">（选填）</span></label><textarea style="min-height:70px" placeholder="请填写重要既往病史"></textarea></div><div class="field"><label>紧急联系人</label><input placeholder="姓名" /><input placeholder="联系电话" /></div></div><div class="notice">儿童档案信息将加密保存，仅在发起服务时向相关服务人员展示。</div></div>`, '', {back:true,title:'儿童档案',noNav:true,sticky:'<button class="btn btn-primary btn-block" data-action="saveChild">保存档案</button>'}); }
+function childEdit() {
+  return shell(`<section class="page-intro compact-intro"><h1>添加儿童</h1><p>档案仅用于服务匹配与就医协助。</p></section><form class="app-form" data-child-form><section class="form-section"><label>姓名<input name="childName" required placeholder="请输入儿童姓名" /><small class="field-error"></small></label><div class="form-two"><label>性别<select required><option value="">请选择</option><option>男</option><option>女</option></select><small class="field-error"></small></label><label>出生日期<input type="date" required /><small class="field-error"></small></label></div><label>血型<select><option>请选择</option><option>A型</option><option>B型</option><option>O型</option><option>AB型</option></select></label></section><section class="form-section"><label>过敏史<textarea placeholder="选填，请填写已知药物或食物过敏"></textarea></label><label>既往病史<textarea placeholder="选填，请填写重要既往病史"></textarea></label></section><section class="form-section"><label>紧急联系人<input required placeholder="请输入联系人姓名" /><small class="field-error"></small></label><label>联系电话<input required inputmode="tel" placeholder="请输入联系电话" /><small class="field-error"></small></label></section></form>${notice('儿童档案将加密保存，仅在服务申请时提供给相关人员。', 'info')}`, { title: '儿童档案', back: true, navVisible: false, sticky: `<button class="primary-button full" type="button" data-action="saveChild">保存档案</button>` });
+}
 
-function messages() { return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">消息通知</h1><p class="page-subtitle">重要服务进展会优先提醒</p></div><div class="tabs"><button class="tab active">全部</button><button class="tab">服务通知</button><button class="tab">权益提醒</button></div><div class="card list-card"><button class="list-row" data-route="progress"><span class="row-icon" style="background:#fff0f0;color:var(--red)">${icon('siren')}</span><span><strong>服务已接单</strong><small class="muted" style="display:block;margin-top:4px">刘医生已接诊，正在前往上海儿童医学中心</small><small class="tiny muted" style="display:block;margin-top:4px">刚刚</small></span></button><button class="list-row" data-route="benefits"><span class="row-icon">${icon('shield-check')}</span><span><strong>会员权益提醒</strong><small class="muted" style="display:block;margin-top:4px">本月儿科咨询还剩2次</small><small class="tiny muted" style="display:block;margin-top:4px">昨天</small></span></button><button class="list-row"><span class="row-icon" style="background:#fff5df;color:#a76800">${icon('coins')}</span><span><strong>积分已到账</strong><small class="muted" style="display:block;margin-top:4px">你获得了10积分邀请注册奖励</small><small class="tiny muted" style="display:block;margin-top:4px">7月15日</small></span></button></div></div>`, '', {back:true,title:'消息通知',noNav:true}); }
+function messages() {
+  return shell(`<section class="page-intro compact-intro"><h1>消息通知</h1><p>重要服务进展会优先提醒。</p></section><section class="message-list"><button type="button" data-route="progress"><span class="message-icon urgent">${icon('siren', 18)}</span><span><strong>服务已接单</strong><small>刘医生已接诊，正在前往珠江新城院区</small><em>刚刚</em></span></button><button type="button" data-route="benefits"><span class="message-icon">${icon('shield-check', 18)}</span><span><strong>会员权益提醒</strong><small>本月儿科咨询还剩 2 次</small><em>昨天</em></span></button><button type="button" data-route="points"><span class="message-icon">${icon('coins', 18)}</span><span><strong>积分已到账</strong><small>邀请注册奖励已发放 10 积分</small><em>7月15日</em></span></button></section>`, { title: '消息通知', back: true, navVisible: false });
+}
 
-function help() { return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">客服中心</h1><p class="page-subtitle">遇到问题，我们会协助你处理</p></div><div class="grid-2"><button class="card service-card" data-action="contact"><span class="service-icon">${icon('headphones')}</span><span><h3>在线客服</h3><p>工作日 9:00-22:00</p></span></button><button class="card service-card" data-action="callService"><span class="service-icon">${icon('phone')}</span><span><h3>客服电话</h3><p>400-800-1200</p></span></button></div><div class="card list-card"><button class="list-row"><span>如何判断是否拨打120</span><span class="chev">${icon('chevron-right')}</span></button><button class="list-row"><span>权益如何扣减</span><span class="chev">${icon('chevron-right')}</span></button><button class="list-row"><span>第三方费用说明</span><span class="chev">${icon('chevron-right')}</span></button><button class="list-row"><span>退款与取消规则</span><span class="chev">${icon('chevron-right')}</span></button></div><div class="notice">如出现意识不清、呼吸困难、持续抽搐等危急情况，请不要等待客服回复，立即拨打120。</div></div>`, '', {back:true,title:'客服中心',noNav:true}); }
+function help() {
+  const questions = ['如何判断是否需要拨打 120', '权益如何扣减', '第三方费用说明', '退款与取消规则'];
+  return shell(`<section class="help-image"><img src="assets/care-team.png" alt="儿科医护团队在医院交流服务方案" /></section><section class="page-intro compact-intro"><h1>客服中心</h1><p>遇到问题，我们会协助你处理。</p></section><section class="contact-grid"><button type="button" data-action="contact">${icon('messages-square', 21)}<span><strong>在线客服</strong><small>工作日 9:00-22:00</small></span></button><button type="button" data-action="callService">${icon('phone', 21)}<span><strong>客服电话</strong><small>400-800-1200</small></span></button></section><section class="faq-list">${questions.map(question => `<button type="button" data-action="faq"><span>${question}</span>${icon('chevron-down', 17)}<small>点击查看说明。紧急情况请优先拨打 120。</small></button>`).join('')}</section>${notice('如出现意识不清、呼吸困难或持续抽搐，请不要等待客服回复，立即拨打 120。', 'danger')}`, { title: '客服中心', back: true, navVisible: false });
+}
 
-function points() { return shell(`<div class="stack"><div class="card card-pad member-card"><div class="small muted">当前可用积分</div><div style="font-size:34px;font-weight:700;margin:6px 0">${state.points.toLocaleString()} <span class="small">积分</span></div><div class="row"><button class="btn" style="background:#fff;color:var(--blue);min-height:40px" data-route="mall">积分商城</button><button class="btn" style="border-color:rgba(255,255,255,.5);color:#fff;min-height:40px" data-action="toast" data-message="积分永久有效">积分规则</button></div></div><div class="metric-grid"><div class="metric"><span class="small muted">本月获得</span><strong>+10</strong></div><div class="metric"><span class="small muted">本月使用</span><strong>-0</strong></div></div><div class="card card-pad"><div class="section-head"><h2 class="section-title" style="font-size:16px">积分流水</h2><span class="small muted">永久有效</span></div><div class="benefit-row"><div><strong>邀请注册奖励</strong><div class="tiny muted">2026年7月15日</div></div><strong class="green">+10</strong></div><div class="benefit-row"><div><strong>年度零使用兜底</strong><div class="tiny muted">预计2026年12月31日到账</div></div><span class="small muted">待判定</span></div></div></div>`, '', {back:true,title:'积分中心',noNav:true}); }
+function points() {
+  return shell(`<section class="points-cover"><p>当前可用积分</p><h1>${state.points.toLocaleString()}</h1><span>积分永久有效</span><button type="button" data-route="mall">进入积分商城 ${icon('arrow-up-right', 17)}</button></section><section class="metric-pair"><div><span>本月获得</span><strong>+10</strong></div><div><span>本月使用</span><strong>0</strong></div></section><section class="flow-list"><div class="section-head compact"><h2>积分流水</h2><span>永久有效</span></div><article><span><strong>邀请注册奖励</strong><small>2026年7月15日</small></span><em class="positive">+10</em></article><article><span><strong>年度零使用保障</strong><small>预计 2026年12月31日到账</small></span><em>待判定</em></article></section>`, { title: '积分中心', back: true, navVisible: false });
+}
 
-function mall() { const products=[['儿童电子体温计','快速、准确测量体温','thermometer','2,500积分'],['家庭急救包','儿童家庭应急常备','briefcase-medical','5,200积分'],['儿童复合维生素','日常营养支持','pill','1,800积分'],['保温水杯','12小时保温','cup-soda','3,100积分'],['会员续费抵扣','可抵扣年度续费','badge-check','10,000积分'],['医用护理湿巾','无酒精、医用级洁净','package','950积分']]; return shell(`<div class="stack"><div class="row"><div><h1 class="page-title" style="font-size:22px">积分商城</h1><p class="page-subtitle">当前可用 ${state.points.toLocaleString()} 积分</p></div><button class="icon-btn" data-route="points">${icon('scroll-text')}</button></div><div class="tabs"><button class="tab active">全部商品</button><button class="tab">健康护理</button><button class="tab">家庭急救</button><button class="tab">续费抵扣</button></div><div class="product-grid">${products.map(([n,d,i,p])=>`<article class="card product"><div class="product-image">${icon(i,42)}</div><div class="product-content"><h3>${n}</h3><p>${d}</p><div class="row"><strong class="blue">${p}</strong><button class="btn btn-soft" style="min-height:34px;padding:0 9px;font-size:12px" data-action="redeem" data-product="${n}">兑换</button></div></div></article>`).join('')}</div></div>`, 'benefits', {back:true,title:'积分商城'}); }
+function mall() {
+  const products = [['儿童电子体温计', '快速测温，家庭常备', 'thermometer', '2,500'], ['家庭急救包', '儿童家庭应急常备', 'briefcase-medical', '5,200'], ['儿童复合维生素', '日常营养支持', 'pill', '1,800'], ['保温水杯', '12小时保温', 'cup-soda', '3,100']];
+  return shell(`<section class="page-intro compact-intro"><span class="page-kicker">可用 ${state.points.toLocaleString()} 积分</span><h1>积分商城</h1><p>积分可兑换儿童健康护理与家庭应急用品。</p></section><section class="product-grid">${products.map(([name, note, glyph, points]) => `<article><span class="product-visual">${icon(glyph, 34)}</span><h2>${name}</h2><p>${note}</p><footer><strong>${points} 积分</strong><button type="button" data-action="redeem" data-product="${name}">兑换</button></footer></article>`).join('')}</section>`, { title: '积分商城', back: true, navVisible: false });
+}
 
-function promotion() { return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">推广中心</h1><p class="page-subtitle">邀请亲友注册，可获得积分奖励</p></div><div class="card card-pad member-card"><div class="row"><div><div class="muted small">累计邀请注册</div><div class="member-price">12 <span class="small">人</span></div></div><div style="text-align:right"><div class="muted small">累计获得积分</div><strong style="font-size:22px">120</strong></div></div><button class="btn" style="background:#fff;color:var(--blue);width:100%;margin-top:18px" data-action="share">${icon('qr-code')} 生成我的推广二维码</button></div><div class="card card-pad"><div class="section-head"><h2 class="section-title" style="font-size:16px">推广规则</h2><span class="status-pill">仅一级邀请</span></div><p class="small muted" style="line-height:1.8;margin:0">每邀请1名新用户完成注册，可获得10积分。仅支持一级直接邀请关系，不支持多级分销。医护人员推广关系仅用于后台业绩统计。</p></div><div class="card list-card"><button class="list-row"><span>已邀请用户</span><strong style="margin-left:auto;margin-right:8px">12人</strong><span class="chev">${icon('chevron-right')}</span></button><button class="list-row"><span>积分奖励明细</span><span class="chev">${icon('chevron-right')}</span></button><button class="list-row"><span>一级分佣明细</span><span class="chev">${icon('chevron-right')}</span></button></div></div>`, '', {back:true,title:'推广中心',noNav:true}); }
+function promotion() {
+  return shell(`<section class="promotion-hero"><p>累计邀请注册</p><h1>12 <small>人</small></h1><span>累计获得 120 积分</span><button type="button" data-action="share">${icon('qr-code', 18)}生成我的推广码</button></section><section class="detail-note"><h2>推广规则</h2><p>每邀请 1 名新用户完成注册，可获得 10 积分。</p><p>仅支持一级直接邀请关系，不支持多级分销。</p><p>医护人员推广关系仅用于后台业绩统计。</p></section><section class="menu-list compact-menu"><button type="button" data-action="toast" data-message="已打开邀请用户列表"><strong>已邀请用户</strong><em>12人</em>${icon('chevron-right', 17)}</button><button type="button" data-action="toast" data-message="已打开积分奖励明细"><strong>积分奖励明细</strong>${icon('chevron-right', 17)}</button><button type="button" data-action="toast" data-message="已打开一级分佣明细"><strong>一级分佣明细</strong>${icon('chevron-right', 17)}</button></section>`, { title: '推广中心', back: true, navVisible: false });
+}
 
-function payments() { return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">账单与支付</h1><p class="page-subtitle">平台订单、权益核销和第三方费用分开记录</p></div><div class="tabs"><button class="tab active">全部</button><button class="tab">会员</button><button class="tab">服务</button><button class="tab">商城</button></div><div class="card list-card"><button class="list-row" data-action="toast" data-message="已打开订单详情"><span class="row-icon">${icon('crown')}</span><span><strong>童安童行年度会员</strong><small class="muted" style="display:block;margin-top:4px">2026年1月1日 · 微信支付</small></span><strong style="margin-left:auto">¥360</strong></button><button class="list-row"><span class="row-icon">${icon('stethoscope')}</span><span><strong>24小时儿科咨询</strong><small class="muted" style="display:block;margin-top:4px">权益核销 · 2026年7月15日</small></span><strong style="margin-left:auto">¥0</strong></button></div><div class="notice">挂号费、检查费、药费、转运车辆等第三方费用由相关机构按实际情况收取，不包含在平台账单内。</div></div>`, '', {back:true,title:'账单与支付',noNav:true}); }
+function payments() {
+  return shell(`<section class="page-intro compact-intro"><h1>账单与支付</h1><p>平台订单、权益核销和第三方费用分开记录。</p></section><section class="payment-list"><button type="button" data-action="toast" data-message="订单详情已打开"><span class="menu-icon">${icon('badge-check', 18)}</span><span><strong>童安童行年度会员</strong><small>2026年1月1日，微信支付</small></span><em>${money('360')}</em></button><button type="button"><span class="menu-icon">${icon('stethoscope', 18)}</span><span><strong>在线儿科咨询</strong><small>权益核销，2026年7月15日</small></span><em>${money('0')}</em></button></section>${notice('挂号、检查、药品和转运车辆等第三方费用不包含在平台账单内。', 'info')}`, { title: '账单与支付', back: true, navVisible: false });
+}
 
-function settings() { return shell(`<div class="stack"><div><h1 class="page-title" style="font-size:22px">设置</h1><p class="page-subtitle">管理账号、通知和隐私</p></div><div class="card list-card">${[['user-round','账号与手机号'],['bell','消息通知设置'],['lock-keyhole','隐私管理'],['file-text','用户协议与服务协议'],['trash-2','注销账号']].map(([i,l])=>`<button class="list-row" data-action="toast" data-message="${l}已打开"><span class="row-icon" style="background:#f0f1f5;color:#6c7482">${icon(i)}</span><span>${l}</span><span class="chev">${icon('chevron-right')}</span></button>`).join('')}</div><button class="btn btn-outline btn-block" style="color:var(--red);border-color:var(--red)" data-action="logout">退出登录</button></div>`, '', {back:true,title:'设置',noNav:true}); }
+function settings() {
+  const items = [['账号与手机号', 'user-round'], ['消息通知设置', 'bell'], ['隐私管理', 'lock-keyhole'], ['用户协议与服务协议', 'file-text'], ['注销账号', 'trash-2']];
+  return shell(`<section class="page-intro compact-intro"><h1>设置</h1><p>管理账号、通知和隐私。</p></section><section class="menu-list settings-list">${items.map(([label, glyph]) => `<button type="button" data-action="toast" data-message="${label}已打开"><span class="menu-icon">${icon(glyph, 18)}</span><strong>${label}</strong>${icon('chevron-right', 17)}</button>`).join('')}</section><button class="logout-button" type="button" data-action="logout">退出登录</button>`, { title: '设置', back: true, navVisible: false });
+}
 
 function page(route) {
   const [name, param] = route.split('/');
-  if (name === 'home' || !name) return home();
-  if (name === 'records') return records();
-  if (name === 'benefits') return benefits();
-  if (name === 'profile') return profile();
-  if (name === 'service') return formPage(param);
+  const routes = { home, records, benefits, profile, progress: progressPage, 'record-detail': recordDetail, evaluation, 'benefit-detail': benefitDetail, purchase, children, 'child-edit': childEdit, messages, help, points, mall, promotion, payments, settings };
+  if (name === 'service') return serviceForm(param);
   if (name === 'confirm') return confirmPage(param);
-  if (name === 'progress') return progressPage();
-  if (name === 'record-detail') return recordDetail();
-  if (name === 'evaluation') return evaluation();
-  if (name === 'benefit-detail') return benefitDetail();
-  if (name === 'purchase') return purchase();
-  if (name === 'children') return children();
-  if (name === 'child-edit') return childEdit();
-  if (name === 'messages') return messages();
-  if (name === 'help') return help();
-  if (name === 'points') return points();
-  if (name === 'mall') return mall();
-  if (name === 'promotion') return promotion();
-  if (name === 'payments') return payments();
-  if (name === 'settings') return settings();
-  return home();
+  return (routes[name] || home)();
 }
 
 function currentRoute() { return (location.hash || '#home').slice(1); }
-function render() { document.querySelector('#app').innerHTML = page(currentRoute()); if (window.lucide) lucide.createIcons({ attrs: { 'stroke-width': 2 } }); window.scrollTo({top:0, behavior:'instant'}); }
+
+function loading() {
+  return `<div class="phone loading-screen"><div class="loading-brand"><span>${icon('shield-plus', 24)}</span><strong>童安童行</strong><i></i><i></i><i></i></div></div>`;
+}
+
+function render() {
+  const root = document.querySelector('#app');
+  root.innerHTML = page(currentRoute());
+  if (window.lucide) window.lucide.createIcons({ attrs: { 'stroke-width': 1.8 } });
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
 function go(route) { location.hash = route; }
-function toast(message) { const el = document.querySelector('#toast'); el.textContent = message; el.classList.add('show'); clearTimeout(window.__toast); window.__toast = setTimeout(()=>el.classList.remove('show'), 2200); }
-function modal(title, body, buttons='') { document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-close-modal><div class="modal"><h3>${title}</h3><p>${body}</p><div class="row" style="margin-top:16px">${buttons || '<button class="btn btn-primary btn-block" data-close-modal>知道了</button>'}</div></div></div>`; if (window.lucide) lucide.createIcons(); }
+
+function toast(message) {
+  const element = document.querySelector('#toast');
+  element.textContent = message;
+  element.classList.add('show');
+  window.clearTimeout(window.__toast);
+  window.__toast = window.setTimeout(() => element.classList.remove('show'), 2200);
+}
+
+function modal(title, body, actions = '') {
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-close-modal><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><span class="modal-icon">${icon('circle-alert', 20)}</span><h2 id="modal-title">${title}</h2><p>${body}</p><div class="modal-actions">${actions || '<button class="primary-button full" type="button" data-close-modal>知道了</button>'}</div></section></div>`;
+  if (window.lucide) window.lucide.createIcons({ attrs: { 'stroke-width': 1.8 } });
+}
+
+function validateForm(form) {
+  let valid = true;
+  form.querySelectorAll('[required]').forEach((input) => {
+    const error = input.closest('label')?.querySelector('.field-error');
+    const empty = !input.value.trim();
+    input.classList.toggle('invalid', empty);
+    if (error) error.textContent = empty ? '请填写此项' : '';
+    if (empty) valid = false;
+  });
+  return valid;
+}
 
 document.addEventListener('click', (event) => {
-  const routeEl = event.target.closest('[data-route]');
-  if (routeEl) { event.preventDefault(); go(routeEl.dataset.route); return; }
+  const route = event.target.closest('[data-route]');
+  if (route) { event.preventDefault(); go(route.dataset.route); return; }
   if (event.target.closest('[data-back]')) { history.back(); return; }
+  if (event.target.closest('[data-close-modal]')) { document.querySelector('#modal-root').innerHTML = ''; return; }
+
   const choice = event.target.closest('[data-choice]');
-  if (choice) { const group = choice.parentElement; group.querySelectorAll('[data-choice]').forEach(el=>el.classList.remove('selected')); choice.classList.add('selected'); return; }
+  if (choice) { choice.parentElement.querySelectorAll('[data-choice]').forEach((item) => item.classList.remove('selected')); choice.classList.add('selected'); return; }
   const star = event.target.closest('[data-star]');
-  if (star) { const group = star.closest('[data-stars]'); const n = Number(star.dataset.star); group.querySelectorAll('[data-star]').forEach(el=>el.classList.toggle('active', Number(el.dataset.star)<=n)); state.rating=n; return; }
+  if (star) { const group = star.closest('[data-stars]'); state.rating = Number(star.dataset.star); group.querySelectorAll('[data-star]').forEach((item) => item.classList.toggle('active', Number(item.dataset.star) <= state.rating)); return; }
+  const recordTab = event.target.closest('[data-record-tab]');
+  if (recordTab) { state.activeRecordTab = recordTab.dataset.recordTab; render(); return; }
+
   const action = event.target.closest('[data-action]');
-  if (action) {
-    const act = action.dataset.action;
-    if (act === 'call120') modal('紧急情况拨打120', '如果孩子出现意识不清、呼吸困难、持续抽搐等危急情况，请立即拨打120。童安童行的线上咨询、陪诊和转运协调服务不能替代120急救。', '<button class="btn btn-outline" data-close-modal>取消</button><button class="btn btn-danger" data-action="confirmCall">拨打120</button>');
-    if (act === 'confirmCall') { document.querySelector('#modal-root').innerHTML=''; toast('正在拨打120'); }
-    if (act === 'contact') modal('联系服务人员', '刘医生正在前往目标院区。如需紧急救治，请直接拨打120。', '<button class="btn btn-outline" data-close-modal>稍后联系</button><button class="btn btn-primary" data-action="toast" data-message="正在呼叫刘医生">拨打电话</button>');
-    if (act === 'callService') modal('客服电话', '客服工作时间为每日9:00-22:00。', '<button class="btn btn-outline" data-close-modal>取消</button><button class="btn btn-primary" data-action="toast" data-message="正在拨打400-800-1200">拨打400-800-1200</button>');
-    if (act === 'upload') toast('图片上传功能已打开');
-    if (act === 'complete') { state.serviceStatus=6; go('evaluation'); }
-    if (act === 'submitRating') { toast('评价已提交，感谢你的反馈'); setTimeout(()=>go('records'),650); }
-    if (act === 'buy') { modal('支付成功', '年度会员权益已生效，有效期至2027年7月23日。', '<button class="btn btn-primary btn-block" data-close-modal data-route="benefits">查看会员权益</button>'); }
-    if (act === 'saveChild') { toast('儿童档案已保存'); setTimeout(()=>go('children'),650); }
-    if (act === 'share') modal('我的推广二维码', '保存二维码后，可分享给亲友注册。每成功邀请1名新用户完成注册，可获得10积分。', '<button class="btn btn-primary btn-block" data-action="toast" data-message="二维码已保存">保存二维码</button>');
-    if (act === 'redeem') modal('确认兑换', `是否使用积分兑换「${action.dataset.product}」？`, '<button class="btn btn-outline" data-close-modal>取消</button><button class="btn btn-primary" data-action="toast" data-message="兑换申请已提交">确认兑换</button>');
-    if (act === 'logout') modal('退出登录', '退出后仍可使用微信重新登录。', '<button class="btn btn-outline" data-close-modal>取消</button><button class="btn btn-danger" data-action="toast" data-message="已退出登录">确认退出</button>');
-    if (act === 'toast') { toast(action.dataset.message || '操作已完成'); }
-  }
-  if (event.target.closest('[data-close-modal]')) document.querySelector('#modal-root').innerHTML='';
+  if (!action) return;
+  const type = action.dataset.action;
+  if (type === 'call120') modal('确认拨打 120', '若孩子出现意识不清、呼吸困难或持续抽搐，请优先联系急救中心。', '<button class="secondary-button" type="button" data-close-modal>取消</button><a class="primary-button" href="tel:120">立即拨打</a>');
+  if (type === 'switchChild') toast('已切换儿童档案');
+  if (type === 'contact') modal('联系服务人员', '刘医生正在前往目标院区。如有紧急救治需求，请直接拨打 120。', '<button class="secondary-button" type="button" data-close-modal>稍后联系</button><button class="primary-button" type="button" data-action="toast" data-message="正在呼叫刘医生">拨打电话</button>');
+  if (type === 'callService') modal('客服电话', '客服工作时间为每日 9:00-22:00。', '<button class="secondary-button" type="button" data-close-modal>取消</button><a class="primary-button" href="tel:4008001200">拨打电话</a>');
+  if (type === 'upload') toast('资料上传功能已打开');
+  if (type === 'submitService') { const form = document.querySelector('[data-service-form]'); if (validateForm(form)) go(`confirm/${action.dataset.service}`); else toast('请补充必填信息'); }
+  if (type === 'complete') { state.serviceStatus = 4; go('evaluation'); }
+  if (type === 'submitRating') { if (!state.rating) { toast('请先完成评分'); return; } toast('评价已提交'); window.setTimeout(() => go('records'), 500); }
+  if (type === 'buy') modal('支付成功', '年度会员权益已生效，有效期至 2027年7月24日。', '<button class="primary-button full" type="button" data-close-modal data-route="benefits">查看会员权益</button>');
+  if (type === 'saveChild') { const form = document.querySelector('[data-child-form]'); if (validateForm(form)) { toast('儿童档案已保存'); window.setTimeout(() => go('children'), 500); } else toast('请补充必填信息'); }
+  if (type === 'redeem') modal('确认兑换', `是否使用积分兑换${action.dataset.product}？`, '<button class="secondary-button" type="button" data-close-modal>取消</button><button class="primary-button" type="button" data-action="toast" data-message="兑换申请已提交">确认兑换</button>');
+  if (type === 'share') modal('我的推广码', '保存推广码后可分享给亲友。每邀请 1 名新用户完成注册，可获得 10 积分。', '<button class="primary-button full" type="button" data-action="toast" data-message="推广码已保存">保存推广码</button>');
+  if (type === 'logout') modal('确认退出登录', '退出后仍可通过微信重新登录。', '<button class="secondary-button" type="button" data-close-modal>取消</button><button class="danger-button" type="button" data-action="toast" data-message="已退出登录">确认退出</button>');
+  if (type === 'faq') { const item = action; item.classList.toggle('expanded'); }
+  if (type === 'toast') toast(action.dataset.message || '操作已完成');
+});
+
+document.addEventListener('input', (event) => {
+  if (event.target.matches('[required]')) { event.target.classList.remove('invalid'); const error = event.target.closest('label')?.querySelector('.field-error'); if (error) error.textContent = ''; }
 });
 
 window.addEventListener('hashchange', render);
-window.addEventListener('load', render);
+document.querySelector('#app').innerHTML = loading();
+window.addEventListener('load', () => window.setTimeout(render, 140));
